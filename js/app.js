@@ -555,7 +555,16 @@
     if (vector) bases['イラスト地図（OpenFreeMap）'] = vector;
     bases['淡色地図（地理院）'] = gsi; bases['OpenStreetMap'] = osm; bases['空中写真（地理院）'] = photo;
     const first = CFG.BASEMAP === 'osm' ? osm : CFG.BASEMAP === 'gsi' ? gsi : (vector || gsi);
-    try { first.addTo(map); } catch (e) { console.warn('詳細地図を初期化できないため、地理院地図を使います', e); if (vector && map.hasLayer(vector)) map.removeLayer(vector); gsi.addTo(map); }
+    try { first.addTo(map); } catch (e) {
+      console.warn('詳細地図を初期化できないため、地理院地図を使います', e);
+      if (vector && map.hasLayer(vector)) {
+        try { map.removeLayer(vector); } catch (removeError) {
+          // WebGL生成前に失敗したMapLibreレイヤーはonRemoveも失敗するため、Leafletの登録だけ外す。
+          if (vector._leaflet_id && map._layers) delete map._layers[vector._leaflet_id];
+        }
+      }
+      gsi.addTo(map);
+    }
     L.control.layers(bases, null, { position: 'topleft' }).addTo(map);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
@@ -628,23 +637,24 @@
   }
 
   function applyIllustratedTheme(gl) {
-    if (!gl || !gl.getStyle || !gl.isStyleLoaded || !gl.isStyleLoaded()) return;
+    // タイルの読込中でも、読み込み済みのスタイルレイヤーには配色を適用できる。
+    if (!gl || !gl.getLayer('background')) return;
     const dark = isDarkTheme();
     const colors = dark ? {
-      background: '#211c1d', residential: '#2c2527', wood: '#26352f', grass: '#29342e', park: '#2c3b33', water: '#24434b', waterway: '#3e6871',
-      rail: '#a99b91', roadCasing: '#8b7667', motorway: '#94685c', primary: '#987968', secondary: '#7d6c5b', road: '#665d55', building: '#3a3032', buildingLine: '#4b3d3f',
-      boundary: '#69585a', pencil: '#967a75', waterText: '#87b5bd', waterHalo: '#23383d', roadText: '#c7b8b5', roadHalo: '#2a2224', minorText: '#aa9a98', placeText: '#dbcac7', placeHalo: '#211c1d',
+      background: '#172131', residential: '#222d3d', wood: '#253c38', grass: '#2d4038', park: '#31483d', water: '#244757', waterway: '#4d7b89',
+      rail: '#a59a88', roadCasing: '#7c6657', motorway: '#a66f5d', primary: '#a98467', secondary: '#88765f', road: '#655f5c', building: '#303747', buildingLine: '#48536a',
+      boundary: '#59657d', pencil: '#9a7868', waterText: '#9cc7ce', waterHalo: '#182a38', roadText: '#e2d2be', roadHalo: '#172131', minorText: '#b9aa99', placeText: '#f0dfc8', placeHalo: '#172131',
     } : {
-      background: '#f8edda', residential: '#f3e9d8', wood: '#bfd1ae', grass: '#dbe5c3', park: '#c8dba9', water: '#b3dce5', waterway: '#92c6d5',
-      rail: '#857b6b', roadCasing: '#bfa78b', motorway: '#df9c89', primary: '#e8b7a3', secondary: '#f0d1b5', road: '#fffdf1', building: '#e4d5c0', buildingLine: '#c1af96',
-      boundary: '#c9b8b4', pencil: '#b9998d', waterText: '#729ca5', waterHalo: '#edf7f8', roadText: '#8a7976', roadHalo: '#fff8ec', minorText: '#9c8e8a', placeText: '#6f5d58', placeHalo: '#f8edda',
+      background: '#fbefd9', residential: '#f4dfd3', wood: '#c6d4ae', grass: '#e1e7c5', park: '#ceddab', water: '#b9dfe5', waterway: '#94c7d3',
+      rail: '#8c7d69', roadCasing: '#c3a37f', motorway: '#df9c84', primary: '#e8b397', secondary: '#efd0ad', road: '#fff9e9', building: '#ead4b7', buildingLine: '#c6aa87',
+      boundary: '#cfb4aa', pencil: '#bd9381', waterText: '#6f99a0', waterHalo: '#eef8f4', roadText: '#846f68', roadHalo: '#fff6e6', minorText: '#99877d', placeText: '#664f45', placeHalo: '#fbefd9',
     };
     const paint = (id, prop, value) => { if (gl.getLayer(id)) gl.setPaintProperty(id, prop, value); };
     paint('background', 'background-color', colors.background);
     paint('landuse-residential', 'fill-color', colors.residential); paint('landcover-wood', 'fill-color', colors.wood);
     paint('landcover-grass', 'fill-color', colors.grass); paint('park', 'fill-color', colors.park);
-    ['landcover-wood', 'landcover-grass', 'park'].forEach(id => paint(id, 'fill-outline-color', dark ? '#445849' : '#b6c49a'));
-    paint('water', 'fill-outline-color', dark ? '#456875' : '#91bdca');
+    ['landcover-wood', 'landcover-grass', 'park'].forEach(id => paint(id, 'fill-outline-color', dark ? '#496153' : '#b8c592'));
+    paint('water', 'fill-outline-color', dark ? '#4f7180' : '#94bec5');
     paint('water', 'fill-color', colors.water); paint('waterway', 'line-color', colors.waterway); paint('rail', 'line-color', colors.rail);
     paint('road-casing', 'line-color', colors.roadCasing);
     paint('roads', 'line-color', ['match', ['get', 'class'], ['motorway', 'trunk'], colors.motorway, 'primary', colors.primary, ['secondary', 'tertiary'], colors.secondary, colors.road]);
@@ -656,8 +666,9 @@
     paint('road-labels-minor', 'text-color', colors.minorText); paint('road-labels-minor', 'text-halo-color', colors.roadHalo);
     paint('place-labels', 'text-color', colors.placeText); paint('place-labels', 'text-halo-color', colors.placeHalo);
     ['park-labels', 'landmark-labels', 'local-bath-landmarks', 'amenity-labels', 'bus-labels', 'bridge-labels'].forEach(id => {
-      paint(id, 'text-color', dark ? '#e5d9b9' : '#65594c'); paint(id, 'text-halo-color', colors.placeHalo);
+      paint(id, 'text-color', dark ? '#f1d8ad' : '#655044'); paint(id, 'text-halo-color', colors.placeHalo);
     });
+    if (window.TofuMapArt) window.TofuMapArt.setTheme(gl, dark);
     paint('waterway-labels', 'text-color', colors.waterText); paint('waterway-labels', 'text-halo-color', colors.waterHalo);
   }
 

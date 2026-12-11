@@ -15,7 +15,7 @@
 
   function install(gl) {
     if (sessions.has(gl)) return;
-    const s = { places: [], fixed: [], removed: false, images: [] };
+    const s = { places: [], fixed: [], removed: false, images: [], dark: false };
     sessions.set(gl, s);
     const setup = () => {
       if (s.removed) return;
@@ -39,13 +39,14 @@
         gl.addLayer({ id: 'building-art', type: 'symbol', source: 'building-art', layout: {
           'icon-image': ['concat', 'building-', ['get', 'art']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.28, 15, 0.52, 18, 0.68], 'icon-optional': true,
           'icon-anchor': 'center', 'icon-allow-overlap': true,
-          'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 15, 12, 18, 13],
+          'text-field': ['format', ['get', 'name'], {}, '\nイメージ', { 'font-scale': 0.66 }], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 15, 12, 18, 13],
           'text-anchor': 'top', 'text-offset': ['interpolate', ['linear'], ['zoom'], 12, ['literal', [0, 2.2]], 15, ['literal', [0, 3]], 18, ['literal', [0, 3.8]]], 'text-max-width': 8,
           // 広域では地名を間引き、街歩きの縮尺では目印名を必ず読めるようにする。
           'text-allow-overlap': ['step', ['zoom'], false, 15, true],
           'text-ignore-placement': ['step', ['zoom'], false, 15, true], 'text-optional': true,
         }, paint: { 'text-color': '#584c43', 'text-halo-color': '#fff7e7', 'text-halo-width': 2.5 } });
       }
+      setTheme(gl, s.dark);
       refresh(gl);
     };
     gl.on('load', () => { s.loaded = true; setup(); });
@@ -58,7 +59,7 @@
       const img = new Image();
       img.onload = () => resolve(['building-' + key, img]);
       img.onerror = () => resolve(null);
-      img.src = 'assets/landmarks/' + key + '.webp?v=1';
+      img.src = 'assets/landmarks/' + key + '.webp?v=2';
     }))).then(items => { s.images.push(...items.filter(Boolean)); if (s.loaded) setup(); });
     // 公園は建物ではなく汎用の樹木記号。
     const tree = new Image();
@@ -74,5 +75,13 @@
     s.places = places;
     refresh(gl);
   }
-  window.TofuMapArt = { install, update };
+  function setTheme(gl, dark) {
+    const s = sessions.get(gl);
+    if (!s || s.removed) return;
+    s.dark = dark;
+    if (!gl.getLayer('building-art')) return;
+    gl.setPaintProperty('building-art', 'text-color', dark ? '#f1d8ad' : '#584c43');
+    gl.setPaintProperty('building-art', 'text-halo-color', dark ? '#172131' : '#fff7e7');
+  }
+  window.TofuMapArt = { install, update, setTheme };
 })();
